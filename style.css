@@ -106,3 +106,108 @@ body {
   background: #9e9e9e;
   color: #fff;
 }
+/* ===== 左上面板 ===== */
+.panel {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1000; /* 壓在 Leaflet 的圖層上面 */
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 300px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
+  padding: 12px;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.panel-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.stats {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #333;
+}
+
+.filters {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.filter-btn {
+  flex: 1;
+  padding: 6px 0;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #f5f5f5;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.filter-btn.active {
+  background: #333;
+  border-color: #333;
+  color: #fff;
+}
+
+/* 列表佔滿面板剩下的高度，超出時捲動 */
+.store-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.store-list li + li {
+  margin-top: 4px;
+}
+
+.store-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-left: 4px solid;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.store-item:hover {
+  filter: brightness(0.95);
+}
+
+.store-item.visited {
+  background: #e8f5e9;
+  border-left-color: #4caf50;
+}
+
+.store-item.unvisited {
+  background: #ffebee;
+  border-left-color: #f44336;
+}
+
+.store-region {
+  color: #666;
+  font-size: 12px;
+}
+
+.empty {
+  padding: 8px;
+  color: #888;
+  font-size: 14px;
+}

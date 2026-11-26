@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>六扇門打卡地圖</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍲</text></svg>">
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
@@ -11,6 +12,19 @@
 </head>
 <body>
   <div id="map"></div>
+
+  <aside id="panel" class="panel">
+    <h1 class="panel-title">🍲 六扇門打卡地圖</h1>
+    <p id="stats" class="stats"></p>
+
+    <div id="filters" class="filters" role="group" aria-label="打卡狀態篩選">
+      <button type="button" class="filter-btn" data-filter="all">全部</button>
+      <button type="button" class="filter-btn" data-filter="visited">已打卡</button>
+      <button type="button" class="filter-btn" data-filter="unvisited">未打卡</button>
+    </div>
+
+    <ul id="store-list" class="store-list"></ul>
+  </aside>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
