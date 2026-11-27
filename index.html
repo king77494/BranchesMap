@@ -16,6 +16,8 @@
   <aside id="panel" class="panel">
     <h1 class="panel-title">🍲 六扇門打卡地圖</h1>
     <p id="stats" class="stats"></p>
+    <p id="sync-status" class="sync-status"></p>
+    <p id="message" class="message" hidden></p>
 
     <div id="filters" class="filters" role="group" aria-label="打卡狀態篩選">
       <button type="button" class="filter-btn" data-filter="all">全部</button>
@@ -24,6 +26,10 @@
     </div>
 
     <ul id="store-list" class="store-list"></ul>
+
+    <div class="panel-footer">
+      <button id="clear-btn" type="button" class="btn btn-clear">清空紀錄</button>
+    </div>
   </aside>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"

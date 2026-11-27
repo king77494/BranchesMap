@@ -1,3 +1,31 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+import {
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  doc,
+  onSnapshot,
+  setDoc,
+  arrayUnion,
+  arrayRemove,
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+
+// ===== Firebase =====
+const firebaseConfig = {
+    apiKey: "AIzaSyChFcSijLQEjo70dDF8v16si4q1N5sV-RE",
+    authDomain: "restaruantbranchescheckup.firebaseapp.com",
+    projectId: "restaruantbranchescheckup",
+    storageBucket: "restaruantbranchescheckup.firebasestorage.app",
+    messagingSenderId: "784141387237",
+    appId: "1:784141387237:web:59b0935d472c3b49705b0c"
+};
+const app = initializeApp(firebaseConfig);
+const db = initializeFirestore(app, {
+  // 離線快取存在 IndexedDB，多個分頁共用
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+});
+const progressRef = doc(db, "sixowl", "progress");
+
 // ===== 地圖 =====
 const map = L.map("map", {
   center: [23.8, 121],
@@ -24,16 +52,26 @@ const [counties, countyLabels, stores] = await Promise.all([
 
 const storesByName = new Map(stores.map((s) => [s.name, s]));
 
-// ===== State：畫面上的一切都由這裡決定 =====
+// ===== State =====
 const state = {
-  visited: new Set(["中山農安店", "北投懷德店"]), // 假資料，Step 5 改成 Firestore
+  visited: new Set(),
   statusFilter: "all", // "all" | "visited" | "unvisited"
+  sync: {
+    loaded: false,          // 是否收到過第一次 snapshot
+    fromCache: false,       // 資料來自本機快取（還沒和伺服器確認）
+    hasPendingWrites: false, // 有本機寫入還沒上傳
+    error: null,            // 讀取失敗的錯誤
+  },
+  message: "", // 顯示給使用者的錯誤或提示
 };
 
 // ===== DOM =====
 const statsEl = document.querySelector("#stats");
+const syncStatusEl = document.querySelector("#sync-status");
+const messageEl = document.querySelector("#message");
 const filtersEl = document.querySelector("#filters");
 const listEl = document.querySelector("#store-list");
+const clearBtn = document.querySelector("#clear-btn");
 
 // ===== 工具函式 =====
 function escapeHTML(text) {
@@ -58,6 +96,23 @@ function matchesFilters(store) {
   if (state.statusFilter === "visited") return isVisited(store);
   if (state.statusFilter === "unvisited") return !isVisited(store);
   return true;
+}
+
+function errorToMessage(err) {
+  if (err?.code === "permission-denied") return "沒有寫入權限，請先登入有打卡權限的帳號";
+  if (err?.code === "unavailable") return "目前無法連線到伺服器，請稍後再試";
+  return `操作失敗：${err?.code ?? err?.message ?? err}`;
+}
+
+let messageTimer = null;
+function showMessage(text) {
+  state.message = text;
+  render();
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => {
+    state.message = "";
+    render();
+  }, 5000);
 }
 
 // ===== 縣市界線與名稱 =====
@@ -135,19 +190,60 @@ for (const store of stores) {
   markers.set(store.name, marker);
 }
 
-// ===== 動作：只改 state，再呼叫 render() =====
-function toggleVisit(name) {
-  // 暫時只改本機 state，Step 5 改成寫入 Firestore
-  if (state.visited.has(name)) state.visited.delete(name);
-  else state.visited.add(name);
-  render();
+// ===== Firestore 即時同步 =====
+onSnapshot(
+  progressRef,
+  { includeMetadataChanges: true }, // metadata 改變（例如上傳完成）也要通知
+  (snap) => {
+    const visited = snap.data()?.visited;
+    state.visited = new Set(Array.isArray(visited) ? visited : []);
+    state.sync = {
+      loaded: true,
+      fromCache: snap.metadata.fromCache,
+      hasPendingWrites: snap.metadata.hasPendingWrites,
+      error: null,
+    };
+    render();
+  },
+  (err) => {
+    console.error("讀取打卡紀錄失敗：", err);
+    state.sync.error = err;
+    render();
+  },
+);
+
+// 網路狀態改變時更新同步狀態的文字
+window.addEventListener("online", render);
+window.addEventListener("offline", render);
+
+// ===== 動作 =====
+async function toggleVisit(name) {
+  // arrayUnion / arrayRemove 由伺服器處理「加入／移除一個元素」，
+  // 兩台裝置同時打卡不同的店，也不會互相覆蓋
+  const change = state.visited.has(name) ? arrayRemove(name) : arrayUnion(name);
+  try {
+    await setDoc(progressRef, { visited: change }, { merge: true });
+  } catch (err) {
+    console.error("打卡失敗：", err);
+    showMessage(errorToMessage(err));
+  }
+}
+
+async function clearAll() {
+  if (!confirm("確定要清空所有打卡紀錄嗎？這個動作無法復原。")) return;
+  try {
+    await setDoc(progressRef, { visited: [] }, { merge: true });
+  } catch (err) {
+    console.error("清空失敗：", err);
+    showMessage(errorToMessage(err));
+  }
 }
 
 function flyToStore(name) {
   const store = storesByName.get(name);
   const marker = markers.get(name);
   map.closePopup();
-  map.once("moveend", () => marker.openPopup()); // 飛完再開 popup，避免 popup 的自動平移打斷動畫
+  map.once("moveend", () => marker.openPopup());
   map.flyTo([store.lat, store.lon], 13, { duration: 0.8 });
 }
 
@@ -158,14 +254,24 @@ filtersEl.addEventListener("click", (e) => {
   render();
 });
 
-// 事件委派：整個列表只綁一個 listener，不用每個項目各綁一個
 listEl.addEventListener("click", (e) => {
   const item = e.target.closest("[data-name]");
   if (!item) return;
   flyToStore(item.dataset.name);
 });
 
-// ===== Render：依照 state 更新所有畫面 =====
+clearBtn.addEventListener("click", clearAll);
+
+// ===== Render =====
+function syncStatusText() {
+  const { loaded, fromCache, hasPendingWrites, error } = state.sync;
+  if (error) return "⚠️ 無法讀取雲端資料";
+  if (!loaded) return "🔄 讀取中…";
+  if (hasPendingWrites) return "⏳ 等待上傳…";
+  if (fromCache) return navigator.onLine ? "🔄 連線中…" : "📴 離線（顯示本機快取）";
+  return "☁️ 已同步";
+}
+
 function renderMarkers() {
   for (const store of stores) {
     const marker = markers.get(store.name);
@@ -178,12 +284,17 @@ function renderMarkers() {
 }
 
 function renderStats() {
-  // 只算「仍存在於 stores」的店名，visited 裡已經不存在的舊店名不列入
   let visitedCount = 0;
   for (const name of state.visited) {
     if (storesByName.has(name)) visitedCount++;
   }
   statsEl.textContent = `已打卡 ${visitedCount} / 共 ${stores.length} 家`;
+}
+
+function renderSyncStatus() {
+  syncStatusEl.textContent = syncStatusText();
+  messageEl.textContent = state.message;
+  messageEl.hidden = !state.message;
 }
 
 function renderFilters() {
@@ -221,7 +332,7 @@ function renderList() {
   if (filtered.length === 0) {
     const li = document.createElement("li");
     li.className = "empty";
-    li.textContent = "沒有符合的分店";
+    li.textContent = state.sync.loaded ? "沒有符合的分店" : "讀取中…";
     fragment.append(li);
   }
 
@@ -231,12 +342,9 @@ function renderList() {
 function render() {
   renderMarkers();
   renderStats();
+  renderSyncStatus();
   renderFilters();
   renderList();
 }
 
 render();
-
-// 暫時掛到 window，方便在 Console 測試，Step 5 移除
-window.state = state;
-window.render = render;

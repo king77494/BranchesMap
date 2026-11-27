@@ -211,3 +211,28 @@ body {
   color: #888;
   font-size: 14px;
 }
+/* ===== 同步狀態與訊息 ===== */
+.sync-status {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #555;
+}
+
+.message {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fff3e0;
+  color: #e65100;
+  font-size: 13px;
+}
+
+.panel-footer {
+  margin-top: 8px;
+  text-align: right;
+}
+
+.btn-clear {
+  background: #eee;
+  color: #c62828;
+}
