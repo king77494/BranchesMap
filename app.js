@@ -1,9 +1,16 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
   doc,
+  getDoc,
   onSnapshot,
   setDoc,
   arrayUnion,
@@ -11,17 +18,18 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 // ===== Firebase =====
-const firebaseConfig = {
-    apiKey: "AIzaSyChFcSijLQEjo70dDF8v16si4q1N5sV-RE",
-    authDomain: "restaruantbranchescheckup.firebaseapp.com",
-    projectId: "restaruantbranchescheckup",
-    storageBucket: "restaruantbranchescheckup.firebasestorage.app",
-    messagingSenderId: "784141387237",
-    appId: "1:784141387237:web:59b0935d472c3b49705b0c"
+const firebaseConfig = { 
+    apiKey: "AIzaSyChFcSijLQEjo70dDF8v16si4q1N5sV-RE", 
+    authDomain: "restaruantbranchescheckup.firebaseapp.com", 
+    projectId: "restaruantbranchescheckup", 
+    storageBucket: "restaruantbranchescheckup.firebasestorage.app", 
+    messagingSenderId: "784141387237", 
+    appId: "1:784141387237:web:59b0935d472c3b49705b0c" 
 };
+
 const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
 const db = initializeFirestore(app, {
-  // 離線快取存在 IndexedDB，多個分頁共用
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
 const progressRef = doc(db, "sixowl", "progress");
@@ -57,12 +65,16 @@ const state = {
   visited: new Set(),
   statusFilter: "all", // "all" | "visited" | "unvisited"
   sync: {
-    loaded: false,          // 是否收到過第一次 snapshot
-    fromCache: false,       // 資料來自本機快取（還沒和伺服器確認）
-    hasPendingWrites: false, // 有本機寫入還沒上傳
-    error: null,            // 讀取失敗的錯誤
+    loaded: false,
+    fromCache: false,
+    hasPendingWrites: false,
+    error: null,
   },
-  message: "", // 顯示給使用者的錯誤或提示
+  message: "",
+  user: null,       // 目前登入的使用者（Firebase User），未登入為 null
+  canEdit: false,   // 是否有打卡權限（members 名單內）
+  authError: "",
+  loggingIn: false,
 };
 
 // ===== DOM =====
@@ -72,6 +84,14 @@ const messageEl = document.querySelector("#message");
 const filtersEl = document.querySelector("#filters");
 const listEl = document.querySelector("#store-list");
 const clearBtn = document.querySelector("#clear-btn");
+const loginForm = document.querySelector("#login-form");
+const emailInput = document.querySelector("#login-email");
+const passwordInput = document.querySelector("#login-password");
+const loginBtn = document.querySelector("#login-btn");
+const userInfoEl = document.querySelector("#user-info");
+const userEmailEl = document.querySelector("#user-email");
+const logoutBtn = document.querySelector("#logout-btn");
+const authErrorEl = document.querySelector("#auth-error");
 
 // ===== 工具函式 =====
 function escapeHTML(text) {
@@ -99,7 +119,7 @@ function matchesFilters(store) {
 }
 
 function errorToMessage(err) {
-  if (err?.code === "permission-denied") return "沒有寫入權限，請先登入有打卡權限的帳號";
+  if (err?.code === "permission-denied") return "沒有寫入權限，請確認帳號是否有打卡權限";
   if (err?.code === "unavailable") return "目前無法連線到伺服器，請稍後再試";
   return `操作失敗：${err?.code ?? err?.message ?? err}`;
 }
@@ -162,6 +182,12 @@ function createPopupContent(store) {
     ? `<span class="type-badge">${escapeHTML(store.type)}</span>`
     : "";
 
+  const visitButton = state.canEdit
+    ? `<button class="btn ${visited ? "btn-unvisit" : "btn-visit"}" type="button" data-action="toggle-visit">
+         ${visited ? "取消打卡" : "打卡"}
+       </button>`
+    : "";
+
   const el = document.createElement("div");
   el.className = "popup";
   el.innerHTML = `
@@ -171,14 +197,13 @@ function createPopupContent(store) {
     <p>🗺️ ${escapeHTML(store.region)}</p>
     <div class="popup-actions">
       <a class="btn btn-map" href="${googleMapsURL(store)}" target="_blank" rel="noopener">在 Google 地圖開啟</a>
-      <button class="btn ${visited ? "btn-unvisit" : "btn-visit"}" type="button" data-action="toggle-visit">
-        ${visited ? "取消打卡" : "打卡"}
-      </button>
+      ${visitButton}
     </div>
+    ${state.canEdit ? "" : `<p class="login-hint">登入後才能打卡</p>`}
   `;
 
   el.querySelector('[data-action="toggle-visit"]')
-    .addEventListener("click", () => toggleVisit(store.name));
+    ?.addEventListener("click", () => toggleVisit(store.name));
 
   return el;
 }
@@ -193,7 +218,7 @@ for (const store of stores) {
 // ===== Firestore 即時同步 =====
 onSnapshot(
   progressRef,
-  { includeMetadataChanges: true }, // metadata 改變（例如上傳完成）也要通知
+  { includeMetadataChanges: true },
   (snap) => {
     const visited = snap.data()?.visited;
     state.visited = new Set(Array.isArray(visited) ? visited : []);
@@ -212,14 +237,78 @@ onSnapshot(
   },
 );
 
-// 網路狀態改變時更新同步狀態的文字
 window.addEventListener("online", render);
 window.addEventListener("offline", render);
 
+// ===== 登入狀態與權限 =====
+onAuthStateChanged(auth, async (user) => {
+  state.user = user;
+  state.canEdit = false;
+
+  if (!user) {
+    render();
+    return;
+  }
+
+  render(); // 先顯示已登入，再去檢查權限
+
+  try {
+    const memberSnap = await getDoc(doc(db, "members", user.uid));
+    if (auth.currentUser?.uid !== user.uid) return; // 檢查期間已經換帳號或登出
+
+    if (!memberSnap.exists()) {
+      state.authError = "此帳號沒有打卡權限";
+      await signOut(auth); // 會再觸發 onAuthStateChanged(null)
+      return;
+    }
+    state.canEdit = true;
+  } catch (err) {
+    if (err?.code === "permission-denied") {
+      state.authError = "此帳號沒有打卡權限";
+      await signOut(auth);
+      return;
+    }
+    // 離線等原因讀不到名單：先允許，真正的權限由 Firestore Rules 把關
+    console.warn("無法確認 members，暫時允許打卡：", err);
+    state.canEdit = true;
+  }
+
+  render();
+});
+
+loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault(); // 阻止表單預設的整頁送出
+  state.authError = "";
+  state.loggingIn = true;
+  render();
+
+  try {
+    await signInWithEmailAndPassword(auth, emailInput.value.trim(), passwordInput.value);
+    passwordInput.value = "";
+  } catch (err) {
+    console.error("登入失敗：", err);
+    state.authError = err?.code === "auth/too-many-requests"
+      ? "嘗試次數過多，請稍後再試"
+      : "登入失敗，請確認 Email 與密碼";
+  } finally {
+    state.loggingIn = false;
+    render();
+  }
+});
+
+logoutBtn.addEventListener("click", async () => {
+  state.authError = "";
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.error("登出失敗：", err);
+    showMessage("登出失敗，請稍後再試");
+  }
+});
+
 // ===== 動作 =====
 async function toggleVisit(name) {
-  // arrayUnion / arrayRemove 由伺服器處理「加入／移除一個元素」，
-  // 兩台裝置同時打卡不同的店，也不會互相覆蓋
+  if (!state.canEdit) return;
   const change = state.visited.has(name) ? arrayRemove(name) : arrayUnion(name);
   try {
     await setDoc(progressRef, { visited: change }, { merge: true });
@@ -230,6 +319,7 @@ async function toggleVisit(name) {
 }
 
 async function clearAll() {
+  if (!state.canEdit) return;
   if (!confirm("確定要清空所有打卡紀錄嗎？這個動作無法復原。")) return;
   try {
     await setDoc(progressRef, { visited: [] }, { merge: true });
@@ -297,6 +387,21 @@ function renderSyncStatus() {
   messageEl.hidden = !state.message;
 }
 
+function renderAuth() {
+  const loggedIn = Boolean(state.user);
+  loginForm.hidden = loggedIn;
+  userInfoEl.hidden = !loggedIn;
+  userEmailEl.textContent = state.user?.email ?? "";
+
+  loginBtn.disabled = state.loggingIn;
+  loginBtn.textContent = state.loggingIn ? "登入中…" : "登入";
+
+  authErrorEl.textContent = state.authError;
+  authErrorEl.hidden = !state.authError;
+
+  clearBtn.hidden = !state.canEdit;
+}
+
 function renderFilters() {
   for (const btn of filtersEl.querySelectorAll("[data-filter]")) {
     const active = btn.dataset.filter === state.statusFilter;
@@ -343,6 +448,7 @@ function render() {
   renderMarkers();
   renderStats();
   renderSyncStatus();
+  renderAuth();
   renderFilters();
   renderList();
 }

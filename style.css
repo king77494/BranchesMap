@@ -236,3 +236,70 @@ body {
   background: #eee;
   color: #c62828;
 }
+/* hidden 屬性一律隱藏，避免被 display: flex 等設定蓋掉 */
+[hidden] {
+  display: none !important;
+}
+
+/* ===== 登入 ===== */
+.auth {
+  margin-bottom: 8px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-form input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.btn-login {
+  background: #1a73e8;
+  color: #fff;
+}
+
+.btn-login:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.user-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn-logout {
+  flex-shrink: 0;
+  background: #eee;
+  color: #333;
+}
+
+.auth-error {
+  margin: 6px 0 0;
+  color: #c62828;
+  font-size: 13px;
+}
+
+.login-hint {
+  margin: 10px 0 0;
+  color: #888;
+  font-size: 13px;
+}

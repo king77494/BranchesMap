@@ -19,6 +19,19 @@
     <p id="sync-status" class="sync-status"></p>
     <p id="message" class="message" hidden></p>
 
+    <section class="auth">
+      <form id="login-form" class="login-form">
+        <input id="login-email" type="email" placeholder="Email" autocomplete="email" required>
+        <input id="login-password" type="password" placeholder="密碼" autocomplete="current-password" required>
+        <button id="login-btn" type="submit" class="btn btn-login">登入</button>
+      </form>
+      <div id="user-info" class="user-info" hidden>
+        <span id="user-email" class="user-email"></span>
+        <button id="logout-btn" type="button" class="btn btn-logout">登出</button>
+      </div>
+      <p id="auth-error" class="auth-error" hidden></p>
+    </section>
+
     <div id="filters" class="filters" role="group" aria-label="打卡狀態篩選">
       <button type="button" class="filter-btn" data-filter="all">全部</button>
       <button type="button" class="filter-btn" data-filter="visited">已打卡</button>
@@ -28,7 +41,7 @@
     <ul id="store-list" class="store-list"></ul>
 
     <div class="panel-footer">
-      <button id="clear-btn" type="button" class="btn btn-clear">清空紀錄</button>
+      <button id="clear-btn" type="button" class="btn btn-clear" hidden>清空紀錄</button>
     </div>
   </aside>
 
