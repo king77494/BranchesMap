@@ -35,9 +35,11 @@ const db = initializeFirestore(app, {
 const progressRef = doc(db, "sixowl", "progress");
 
 // ===== 地圖 =====
+const DEFAULT_VIEW = { center: [23.8, 121], zoom: 8 };
+
 const map = L.map("map", {
-  center: [23.8, 121],
-  zoom: 8,
+  center: DEFAULT_VIEW.center,
+  zoom: DEFAULT_VIEW.zoom,
   minZoom: 6,
   zoomControl: false,
 });
@@ -59,6 +61,9 @@ const [counties, countyLabels, stores] = await Promise.all([
 ]);
 
 const storesByName = new Map(stores.map((s) => [s.name, s]));
+
+// 縣市清單：依 stores.json 中第一次出現的順序（由北到南），Set 會保留插入順序並去重
+const regions = [...new Set(stores.map((s) => s.region))];
 
 // ===== localStorage（可能被瀏覽器停用或在無痕模式下拋錯，所以包 try/catch）=====
 const STORAGE_PREFIX = "branchesmap:"; // 新舊網站同一個 origin，localStorage 共用，加前綴避免衝突
@@ -87,6 +92,7 @@ const state = {
   visited: new Set(),
   statusFilter: "all", // "all" | "visited" | "unvisited"
   keyword: "",          // 搜尋框的文字（已正規化）
+  regionFilter: "",     // 選擇的縣市，空字串代表全部
   sync: {
     loaded: false,
     fromCache: false,
@@ -119,6 +125,7 @@ const authErrorEl = document.querySelector("#auth-error");
 const panelEl = document.querySelector("#panel");
 const panelToggleBtn = document.querySelector("#panel-toggle");
 const searchInput = document.querySelector("#search");
+const regionSelect = document.querySelector("#region-select");
 
 // ===== 工具函式 =====
 function escapeHTML(text) {
@@ -155,6 +162,10 @@ function matchesStatus(store) {
   return true;
 }
 
+function matchesRegion(store) {
+  return !state.regionFilter || store.region === state.regionFilter;
+}
+
 function matchesKeyword(store) {
   if (!state.keyword) return true;
   return searchTextByName.get(store.name).includes(state.keyword);
@@ -162,7 +173,7 @@ function matchesKeyword(store) {
 
 // 所有篩選條件都要成立（AND）
 function matchesFilters(store) {
-  return matchesStatus(store) && matchesKeyword(store);
+  return matchesStatus(store) && matchesRegion(store) && matchesKeyword(store);
 }
 
 function errorToMessage(err) {
@@ -426,6 +437,36 @@ searchInput.addEventListener("input", (e) => {
 });
 searchInput.addEventListener("compositionend", updateKeyword);
 
+// ===== 縣市篩選 =====
+// 選項只建立一次，之後 render 只更新文字（進度），避免重建 <select> 時把使用者打開的下拉選單關掉
+function createRegionOptions() {
+  const allOption = new Option("", "");
+  regionSelect.append(allOption);
+  for (const region of regions) {
+    regionSelect.append(new Option("", region));
+  }
+}
+createRegionOptions();
+
+function fitToRegion(region) {
+  if (!region) {
+    map.flyTo(DEFAULT_VIEW.center, DEFAULT_VIEW.zoom, { duration: 0.8 });
+    return;
+  }
+  const points = stores.filter((s) => s.region === region).map((s) => [s.lat, s.lon]);
+  const bounds = L.latLngBounds(points);
+  // 電腦版左邊有面板，左側多留空間，分店才不會被面板擋住
+  const paddingTopLeft = mobileQuery.matches ? [20, 80] : [330, 20];
+  map.flyToBounds(bounds, { paddingTopLeft, paddingBottomRight: [20, 40], maxZoom: 13, duration: 0.8 });
+}
+
+regionSelect.addEventListener("change", () => {
+  state.regionFilter = regionSelect.value;
+  map.closePopup();
+  render();
+  fitToRegion(state.regionFilter); // 移動地圖是一次性的動作，不放在 render() 裡
+});
+
 // ===== Render =====
 function syncStatusText() {
   const { loaded, fromCache, hasPendingWrites, error } = state.sync;
@@ -521,6 +562,35 @@ function renderList() {
   listEl.replaceChildren(fragment);
 }
 
+// 各縣市進度：{ region → { visited, total } }
+// 每次 render 重算：資料只有 104 筆，重算很便宜，而且永遠和 state.visited 一致，不會有忘記更新的問題
+function computeRegionProgress() {
+  const progress = new Map(regions.map((r) => [r, { visited: 0, total: 0 }]));
+  for (const store of stores) {
+    const p = progress.get(store.region);
+    p.total++;
+    if (isVisited(store)) p.visited++;
+  }
+  return progress;
+}
+
+function renderRegionSelect() {
+  const progress = computeRegionProgress();
+  let allVisited = 0;
+  for (const p of progress.values()) allVisited += p.visited;
+
+  for (const option of regionSelect.options) {
+    if (option.value === "") {
+      option.textContent = `全部縣市（${allVisited}/${stores.length}）`;
+      continue;
+    }
+    const { visited, total } = progress.get(option.value);
+    const trophy = visited === total ? " 🏆" : "";
+    option.textContent = `${option.value} ${visited}/${total}${trophy}`;
+  }
+  regionSelect.value = state.regionFilter;
+}
+
 function renderPanel() {
   // 只有手機版才會收合，電腦版永遠展開
   const collapsed = mobileQuery.matches && state.panelCollapsed;
@@ -535,6 +605,7 @@ function render() {
   renderStats();
   renderSyncStatus();
   renderAuth();
+  renderRegionSelect();
   renderFilters();
   renderList();
 }
