@@ -40,6 +40,10 @@
       <select id="region-select" class="region-select" aria-label="依縣市篩選"></select>
       <input id="search" class="search" type="search"
              placeholder="搜尋店名、地址、縣市" autocomplete="off" aria-label="搜尋分店">
+      <div class="nearby">
+        <button id="nearby-btn" type="button" class="btn btn-nearby">📍 附近未打卡</button>
+        <div id="nearby-result" class="nearby-result" hidden></div>
+      </div>
       <div id="filters" class="filters" role="group" aria-label="打卡狀態篩選">
         <button type="button" class="filter-btn" data-filter="all">全部</button>
         <button type="button" class="filter-btn" data-filter="visited">已打卡</button>

@@ -93,6 +93,11 @@ const state = {
   statusFilter: "all", // "all" | "visited" | "unvisited"
   keyword: "",          // 搜尋框的文字（已正規化）
   regionFilter: "",     // 選擇的縣市，空字串代表全部
+  nearby: {
+    status: "idle",     // "idle" | "locating" | "done" | "error"
+    position: null,     // { lat, lon }：使用者的位置
+    error: "",
+  },
   sync: {
     loaded: false,
     fromCache: false,
@@ -126,6 +131,8 @@ const panelEl = document.querySelector("#panel");
 const panelToggleBtn = document.querySelector("#panel-toggle");
 const searchInput = document.querySelector("#search");
 const regionSelect = document.querySelector("#region-select");
+const nearbyBtn = document.querySelector("#nearby-btn");
+const nearbyResultEl = document.querySelector("#nearby-result");
 
 // ===== 工具函式 =====
 function escapeHTML(text) {
@@ -151,6 +158,18 @@ function normalizeText(text) {
 const searchTextByName = new Map(
   stores.map((s) => [s.name, normalizeText(`${s.name} ${s.address} ${s.region}`)]),
 );
+
+// Haversine 公式：地球表面兩點的大圓距離（公里）
+// 經緯度是「角度」不是平面座標，而且經度 1 度的長度會隨緯度變化，所以不能直接用畢氏定理
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371; // 地球平均半徑（公里）
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
 
 function isVisited(store) {
   return state.visited.has(store.name);
@@ -402,13 +421,16 @@ filtersEl.addEventListener("click", (e) => {
   render();
 });
 
+function selectStore(name) {
+  // 手機版點了列表後自動收合，才看得到地圖
+  if (mobileQuery.matches) setPanelCollapsed(true);
+  flyToStore(name);
+}
+
 listEl.addEventListener("click", (e) => {
   const item = e.target.closest("[data-name]");
   if (!item) return;
-
-  // 手機版點了列表後自動收合，才看得到地圖
-  if (mobileQuery.matches) setPanelCollapsed(true);
-  flyToStore(item.dataset.name);
+  selectStore(item.dataset.name);
 });
 
 function setPanelCollapsed(collapsed) {
@@ -459,6 +481,79 @@ function fitToRegion(region) {
   const paddingTopLeft = mobileQuery.matches ? [20, 80] : [330, 20];
   map.flyToBounds(bounds, { paddingTopLeft, paddingBottomRight: [20, 40], maxZoom: 13, duration: 0.8 });
 }
+
+// ===== 定位：附近未打卡 =====
+const GEO_ERROR_MESSAGES = {
+  1: "你拒絕了定位權限，請到瀏覽器設定允許此網站使用位置資訊",  // PERMISSION_DENIED
+  2: "目前無法取得位置，請確認裝置的定位功能已開啟",              // POSITION_UNAVAILABLE
+  3: "定位逾時，請到訊號較好的地方再試一次",                      // TIMEOUT
+};
+
+function findNearestUnvisited(position, count = 3) {
+  // 104 間全部算距離再排序：O(n log n)，n 這麼小不需要優化
+  return stores
+    .filter((store) => !isVisited(store))
+    .map((store) => ({
+      store,
+      distance: haversineKm(position.lat, position.lon, store.lat, store.lon),
+    }))
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, count);
+}
+
+function locate() {
+  if (!window.isSecureContext) {
+    state.nearby = { status: "error", position: null, error: "定位功能需要 HTTPS 連線" };
+    render();
+    return;
+  }
+  if (!("geolocation" in navigator)) {
+    state.nearby = { status: "error", position: null, error: "這個瀏覽器不支援定位功能" };
+    render();
+    return;
+  }
+
+  state.nearby = { ...state.nearby, status: "locating", error: "" };
+  render();
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const position = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      state.nearby = { status: "done", position, error: "" };
+      render();
+
+      // 把「我的位置」和最近的店都放進畫面（一次性動作，不放在 render 裡）
+      const points = [[position.lat, position.lon]];
+      for (const { store } of findNearestUnvisited(position)) points.push([store.lat, store.lon]);
+      const paddingTopLeft = mobileQuery.matches ? [20, 80] : [330, 20];
+      map.flyToBounds(L.latLngBounds(points), {
+        paddingTopLeft, paddingBottomRight: [20, 40], maxZoom: 14, duration: 0.8,
+      });
+    },
+    (err) => {
+      console.warn("定位失敗：", err);
+      state.nearby = {
+        status: "error",
+        position: state.nearby.position,
+        error: GEO_ERROR_MESSAGES[err.code] ?? "定位失敗，請稍後再試",
+      };
+      render();
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+  );
+}
+
+nearbyBtn.addEventListener("click", locate);
+
+nearbyResultEl.addEventListener("click", (e) => {
+  if (e.target.closest('[data-action="close-nearby"]')) {
+    state.nearby = { status: "idle", position: null, error: "" };
+    render();
+    return;
+  }
+  const item = e.target.closest("[data-name]");
+  if (item) selectStore(item.dataset.name);
+});
 
 regionSelect.addEventListener("change", () => {
   state.regionFilter = regionSelect.value;
@@ -591,6 +686,89 @@ function renderRegionSelect() {
   regionSelect.value = state.regionFilter;
 }
 
+let userMarker = null; // 「我的位置」的藍點，第一次需要時才建立
+
+function renderNearby() {
+  const { status, position, error } = state.nearby;
+
+  nearbyBtn.disabled = status === "locating";
+  nearbyBtn.textContent = status === "locating" ? "📍 定位中…" : "📍 附近未打卡";
+
+  // 我的位置
+  if (position) {
+    if (!userMarker) {
+      userMarker = L.circleMarker([position.lat, position.lon], {
+        radius: 8, color: "#fff", weight: 2, fillColor: "#1a73e8", fillOpacity: 1,
+      }).bindTooltip("我的位置");
+    }
+    userMarker.setLatLng([position.lat, position.lon]).addTo(map);
+  } else {
+    userMarker?.remove();
+  }
+
+  // 結果區塊
+  if (status === "idle" || status === "locating") {
+    nearbyResultEl.hidden = true;
+    nearbyResultEl.replaceChildren();
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+
+  const header = document.createElement("div");
+  header.className = "nearby-header";
+  const title = document.createElement("span");
+  title.textContent = status === "error" ? "⚠️ 定位失敗" : "離你最近的未打卡分店";
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "nearby-close";
+  closeBtn.dataset.action = "close-nearby";
+  closeBtn.setAttribute("aria-label", "關閉");
+  closeBtn.textContent = "✕";
+  header.append(title, closeBtn);
+  fragment.append(header);
+
+  if (status === "error") {
+    const p = document.createElement("p");
+    p.className = "nearby-error";
+    p.textContent = error;
+    fragment.append(p);
+  } else {
+    // 每次 render 重算：打卡後最近的未打卡店會自動遞補
+    const nearest = findNearestUnvisited(position);
+    if (nearest.length === 0) {
+      const p = document.createElement("p");
+      p.className = "nearby-error";
+      p.textContent = "🎉 所有分店都打卡完了！";
+      fragment.append(p);
+    } else {
+      const ol = document.createElement("ol");
+      ol.className = "nearby-list";
+      for (const { store, distance } of nearest) {
+        const li = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "nearby-item";
+        btn.dataset.name = store.name;
+
+        const nameEl = document.createElement("span");
+        nameEl.textContent = store.name;
+        const distEl = document.createElement("span");
+        distEl.className = "nearby-distance";
+        distEl.textContent = `${distance.toFixed(1)} km`;
+
+        btn.append(nameEl, distEl);
+        li.append(btn);
+        ol.append(li);
+      }
+      fragment.append(ol);
+    }
+  }
+
+  nearbyResultEl.replaceChildren(fragment);
+  nearbyResultEl.hidden = false;
+}
+
 function renderPanel() {
   // 只有手機版才會收合，電腦版永遠展開
   const collapsed = mobileQuery.matches && state.panelCollapsed;
@@ -606,6 +784,7 @@ function render() {
   renderSyncStatus();
   renderAuth();
   renderRegionSelect();
+  renderNearby();
   renderFilters();
   renderList();
 }
