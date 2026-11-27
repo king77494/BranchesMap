@@ -86,6 +86,7 @@ const mobileQuery = window.matchMedia("(max-width: 768px)");
 const state = {
   visited: new Set(),
   statusFilter: "all", // "all" | "visited" | "unvisited"
+  keyword: "",          // 搜尋框的文字（已正規化）
   sync: {
     loaded: false,
     fromCache: false,
@@ -117,6 +118,7 @@ const logoutBtn = document.querySelector("#logout-btn");
 const authErrorEl = document.querySelector("#auth-error");
 const panelEl = document.querySelector("#panel");
 const panelToggleBtn = document.querySelector("#panel-toggle");
+const searchInput = document.querySelector("#search");
 
 // ===== 工具函式 =====
 function escapeHTML(text) {
@@ -133,14 +135,34 @@ function googleMapsURL(store) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
+// 搜尋用的正規化：去頭尾空白、轉小寫、「臺」視為「台」
+function normalizeText(text) {
+  return text.trim().toLowerCase().replaceAll("臺", "台");
+}
+
+// 每間店可被搜尋的文字（店名＋地址＋縣市），先算好，不用每次打字都重算
+const searchTextByName = new Map(
+  stores.map((s) => [s.name, normalizeText(`${s.name} ${s.address} ${s.region}`)]),
+);
+
 function isVisited(store) {
   return state.visited.has(store.name);
 }
 
-function matchesFilters(store) {
+function matchesStatus(store) {
   if (state.statusFilter === "visited") return isVisited(store);
   if (state.statusFilter === "unvisited") return !isVisited(store);
   return true;
+}
+
+function matchesKeyword(store) {
+  if (!state.keyword) return true;
+  return searchTextByName.get(store.name).includes(state.keyword);
+}
+
+// 所有篩選條件都要成立（AND）
+function matchesFilters(store) {
+  return matchesStatus(store) && matchesKeyword(store);
 }
 
 function errorToMessage(err) {
@@ -391,6 +413,19 @@ mobileQuery.addEventListener("change", render);
 
 clearBtn.addEventListener("click", clearAll);
 
+// 搜尋：用 input 事件，每打一個字就更新
+function updateKeyword() {
+  state.keyword = normalizeText(searchInput.value);
+  render();
+}
+
+searchInput.addEventListener("input", (e) => {
+  // 注音／倉頡等輸入法組字中（還沒選字）先不搜尋，等 compositionend 再處理
+  if (e.isComposing) return;
+  updateKeyword();
+});
+searchInput.addEventListener("compositionend", updateKeyword);
+
 // ===== Render =====
 function syncStatusText() {
   const { loaded, fromCache, hasPendingWrites, error } = state.sync;
@@ -476,7 +511,10 @@ function renderList() {
   if (filtered.length === 0) {
     const li = document.createElement("li");
     li.className = "empty";
-    li.textContent = state.sync.loaded ? "沒有符合的分店" : "讀取中…";
+    // 包含使用者輸入的文字，一定要用 textContent，不能用 innerHTML（避免 XSS）
+    if (!state.sync.loaded) li.textContent = "讀取中…";
+    else if (state.keyword) li.textContent = `找不到符合「${searchInput.value.trim()}」的分店`;
+    else li.textContent = "沒有符合的分店";
     fragment.append(li);
   }
 
