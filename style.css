@@ -1,3 +1,496 @@
+html,
 body {
-  font-family: system-ui, sans-serif;
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  font-family: system-ui, "Noto Sans TC", sans-serif;
+}
+
+/* 地圖全螢幕，背景當作海 */
+#map {
+  height: 100%;
+  background: #cfe8f7;
+}
+
+/* 縣市名稱標籤 */
+.county-label {
+  pointer-events: none;
+}
+
+.county-label span {
+  display: inline-block;
+  transform: translate(-50%, -50%); /* 讓文字中心對準座標點 */
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: #555;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+}
+
+/* zoom < 8 時由 app.js 在地圖容器加上這個 class */
+.hide-county-labels .county-label {
+  display: none;
+}
+/* ===== 分店 marker ===== */
+.store-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.store-marker.visited {
+  background: #4caf50;
+}
+
+.store-marker.unvisited {
+  background: #f44336;
+}
+
+/* ===== popup ===== */
+.popup h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.popup p {
+  margin: 4px 0;
+}
+
+.type-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #ff9800;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.popup-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.btn {
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.popup .btn-map {
+  background: #1a73e8;
+  color: #fff;
+  text-decoration: none;
+}
+
+.btn-visit {
+  background: #4caf50;
+  color: #fff;
+}
+
+.btn-unvisit {
+  background: #9e9e9e;
+  color: #fff;
+}
+/* ===== 左上面板 ===== */
+/* ===== 左上面板 ===== */
+.panel {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1000; /* Leaflet 的圖層 z-index 到 400～700，控制項到 1000 */
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 300px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 80px); /* 底部留空間給圖例 */
+  padding: 12px;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.panel-toggle {
+  display: none; /* 只有手機版才顯示 */
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #f5f5f5;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* 面板內容：讓列表可以佔滿剩下的高度並捲動 */
+.panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.stats {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #333;
+}
+
+.filters {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.filter-btn {
+  flex: 1;
+  padding: 6px 0;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #f5f5f5;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.filter-btn.active {
+  background: #333;
+  border-color: #333;
+  color: #fff;
+}
+
+/* 列表佔滿面板剩下的高度，超出時捲動 */
+.store-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.store-list li + li {
+  margin-top: 4px;
+}
+
+.store-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-left: 4px solid;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.store-item:hover {
+  filter: brightness(0.95);
+}
+
+.store-item.visited {
+  background: #e8f5e9;
+  border-left-color: #4caf50;
+}
+
+.store-item.unvisited {
+  background: #ffebee;
+  border-left-color: #f44336;
+}
+
+.store-region {
+  color: #666;
+  font-size: 12px;
+}
+
+.empty {
+  padding: 8px;
+  color: #888;
+  font-size: 14px;
+}
+/* ===== 同步狀態與訊息 ===== */
+.sync-status {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #555;
+}
+
+.message {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fff3e0;
+  color: #e65100;
+  font-size: 13px;
+}
+
+.panel-footer {
+  margin-top: 8px;
+  text-align: right;
+}
+
+.btn-clear {
+  background: #eee;
+  color: #c62828;
+}
+/* hidden 屬性一律隱藏，避免被 display: flex 等設定蓋掉 */
+[hidden] {
+  display: none !important;
+}
+
+/* ===== 登入 ===== */
+.auth {
+  margin-bottom: 8px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-form input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.btn-login {
+  background: #1a73e8;
+  color: #fff;
+}
+
+.btn-login:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.user-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn-logout {
+  flex-shrink: 0;
+  background: #eee;
+  color: #333;
+}
+
+.auth-error {
+  margin: 6px 0 0;
+  color: #c62828;
+  font-size: 13px;
+}
+
+.login-hint {
+  margin: 10px 0 0;
+  color: #888;
+  font-size: 13px;
+}
+/* ===== 圖例 ===== */
+.legend {
+  position: absolute;
+  bottom: 24px; /* 避開右下角 attribution 的高度 */
+  left: 10px;
+  z-index: 1000;
+  display: flex;
+  gap: 12px;
+  padding: 6px 10px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
+  font-size: 13px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.legend-dot.visited {
+  background: #4caf50;
+}
+
+.legend-dot.unvisited {
+  background: #f44336;
+}
+
+/* ===== 手機版 ===== */
+@media (max-width: 768px) {
+  .panel {
+    width: auto;
+    right: 10px; /* left + right 都設定，寬度就會撐滿 */
+    max-height: 60vh; /* 留一半以上給地圖 */
+  }
+
+  .panel-title {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .panel-toggle {
+    display: block;
+  }
+
+  .panel-body {
+    margin-top: 8px;
+  }
+
+  .panel.collapsed .panel-body {
+    display: none;
+  }
+
+  /* 縮放鍵移到面板下方，避免被面板蓋住 */
+  .leaflet-top.leaflet-right {
+    top: 60px;
+  }
+}
+/* ===== 搜尋框 ===== */
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+}
+/* ===== 縣市篩選 ===== */
+.region-select {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+/* ===== 附近未打卡 ===== */
+.nearby {
+  margin-bottom: 8px;
+}
+
+.btn-nearby {
+  width: 100%;
+  background: #1a73e8;
+  color: #fff;
+}
+
+.btn-nearby:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.nearby-result {
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  background: #e8f0fe;
+  font-size: 13px;
+}
+
+.nearby-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.nearby-close {
+  padding: 0 4px;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.nearby-error {
+  margin: 0;
+  color: #c62828;
+}
+
+.nearby-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.nearby-item {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nearby-item:hover {
+  text-decoration: underline;
+}
+
+.nearby-distance {
+  color: #555;
 }
