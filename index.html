@@ -14,36 +14,48 @@
   <div id="map"></div>
 
   <aside id="panel" class="panel">
-    <h1 class="panel-title">🍲 六扇門打卡地圖</h1>
-    <p id="stats" class="stats"></p>
-    <p id="sync-status" class="sync-status"></p>
-    <p id="message" class="message" hidden></p>
-
-    <section class="auth">
-      <form id="login-form" class="login-form">
-        <input id="login-email" type="email" placeholder="Email" autocomplete="email" required>
-        <input id="login-password" type="password" placeholder="密碼" autocomplete="current-password" required>
-        <button id="login-btn" type="submit" class="btn btn-login">登入</button>
-      </form>
-      <div id="user-info" class="user-info" hidden>
-        <span id="user-email" class="user-email"></span>
-        <button id="logout-btn" type="button" class="btn btn-logout">登出</button>
-      </div>
-      <p id="auth-error" class="auth-error" hidden></p>
-    </section>
-
-    <div id="filters" class="filters" role="group" aria-label="打卡狀態篩選">
-      <button type="button" class="filter-btn" data-filter="all">全部</button>
-      <button type="button" class="filter-btn" data-filter="visited">已打卡</button>
-      <button type="button" class="filter-btn" data-filter="unvisited">未打卡</button>
+    <div class="panel-header">
+      <h1 class="panel-title">🍲 六扇門打卡地圖</h1>
+      <button id="panel-toggle" type="button" class="panel-toggle"
+              aria-controls="panel-body" aria-expanded="true">收合 ▲</button>
     </div>
 
-    <ul id="store-list" class="store-list"></ul>
+    <div id="panel-body" class="panel-body">
+      <p id="stats" class="stats"></p>
+      <p id="sync-status" class="sync-status"></p>
+      <p id="message" class="message" hidden></p>
 
-    <div class="panel-footer">
-      <button id="clear-btn" type="button" class="btn btn-clear" hidden>清空紀錄</button>
+      <section class="auth">
+        <form id="login-form" class="login-form">
+          <input id="login-email" type="email" placeholder="Email" autocomplete="email" required>
+          <input id="login-password" type="password" placeholder="密碼" autocomplete="current-password" required>
+          <button id="login-btn" type="submit" class="btn btn-login">登入</button>
+        </form>
+        <div id="user-info" class="user-info" hidden>
+          <span id="user-email" class="user-email"></span>
+          <button id="logout-btn" type="button" class="btn btn-logout">登出</button>
+        </div>
+        <p id="auth-error" class="auth-error" hidden></p>
+      </section>
+
+      <div id="filters" class="filters" role="group" aria-label="打卡狀態篩選">
+        <button type="button" class="filter-btn" data-filter="all">全部</button>
+        <button type="button" class="filter-btn" data-filter="visited">已打卡</button>
+        <button type="button" class="filter-btn" data-filter="unvisited">未打卡</button>
+      </div>
+
+      <ul id="store-list" class="store-list"></ul>
+
+      <div class="panel-footer">
+        <button id="clear-btn" type="button" class="btn btn-clear" hidden>清空紀錄</button>
+      </div>
     </div>
   </aside>
+
+  <div class="legend" aria-label="圖例">
+    <span class="legend-item"><span class="legend-dot visited">✓</span>已打卡</span>
+    <span class="legend-item"><span class="legend-dot unvisited">?</span>未打卡</span>
+  </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>

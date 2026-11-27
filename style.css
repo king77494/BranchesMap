@@ -107,26 +107,54 @@ body {
   color: #fff;
 }
 /* ===== 左上面板 ===== */
+/* ===== 左上面板 ===== */
 .panel {
   position: absolute;
   top: 10px;
   left: 10px;
-  z-index: 1000; /* 壓在 Leaflet 的圖層上面 */
+  z-index: 1000; /* Leaflet 的圖層 z-index 到 400～700，控制項到 1000 */
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   width: 300px;
   max-width: calc(100% - 20px);
-  max-height: calc(100% - 20px);
+  max-height: calc(100% - 80px); /* 底部留空間給圖例 */
   padding: 12px;
   background: #fff;
   border-radius: 10px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
 }
 
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .panel-title {
   margin: 0 0 6px;
   font-size: 18px;
+}
+
+.panel-toggle {
+  display: none; /* 只有手機版才顯示 */
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #f5f5f5;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* 面板內容：讓列表可以佔滿剩下的高度並捲動 */
+.panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .stats {
@@ -302,4 +330,75 @@ body {
   margin: 10px 0 0;
   color: #888;
   font-size: 13px;
+}
+/* ===== 圖例 ===== */
+.legend {
+  position: absolute;
+  bottom: 24px; /* 避開右下角 attribution 的高度 */
+  left: 10px;
+  z-index: 1000;
+  display: flex;
+  gap: 12px;
+  padding: 6px 10px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
+  font-size: 13px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.legend-dot.visited {
+  background: #4caf50;
+}
+
+.legend-dot.unvisited {
+  background: #f44336;
+}
+
+/* ===== 手機版 ===== */
+@media (max-width: 768px) {
+  .panel {
+    width: auto;
+    right: 10px; /* left + right 都設定，寬度就會撐滿 */
+    max-height: 60vh; /* 留一半以上給地圖 */
+  }
+
+  .panel-title {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .panel-toggle {
+    display: block;
+  }
+
+  .panel-body {
+    margin-top: 8px;
+  }
+
+  .panel.collapsed .panel-body {
+    display: none;
+  }
+
+  /* 縮放鍵移到面板下方，避免被面板蓋住 */
+  .leaflet-top.leaflet-right {
+    top: 60px;
+  }
 }

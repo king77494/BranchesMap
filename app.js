@@ -18,13 +18,13 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 // ===== Firebase =====
-const firebaseConfig = { 
-    apiKey: "AIzaSyChFcSijLQEjo70dDF8v16si4q1N5sV-RE", 
-    authDomain: "restaruantbranchescheckup.firebaseapp.com", 
-    projectId: "restaruantbranchescheckup", 
-    storageBucket: "restaruantbranchescheckup.firebasestorage.app", 
-    messagingSenderId: "784141387237", 
-    appId: "1:784141387237:web:59b0935d472c3b49705b0c" 
+const firebaseConfig = {
+  apiKey: "AIzaSyChFcSijLQEjo70dDF8v16si4q1N5sV-RE",
+  authDomain: "restaruantbranchescheckup.firebaseapp.com",
+  projectId: "restaruantbranchescheckup",
+  storageBucket: "restaruantbranchescheckup.firebasestorage.app",
+  messagingSenderId: "784141387237",
+  appId: "1:784141387237:web:59b0935d472c3b49705b0c"
 };
 
 const app = initializeApp(firebaseConfig);
@@ -60,6 +60,28 @@ const [counties, countyLabels, stores] = await Promise.all([
 
 const storesByName = new Map(stores.map((s) => [s.name, s]));
 
+// ===== localStorage（可能被瀏覽器停用或在無痕模式下拋錯，所以包 try/catch）=====
+const STORAGE_PREFIX = "branchesmap:"; // 新舊網站同一個 origin，localStorage 共用，加前綴避免衝突
+
+function loadSetting(key, fallback) {
+  try {
+    const value = localStorage.getItem(STORAGE_PREFIX + key);
+    return value === null ? fallback : JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function saveSetting(key, value) {
+  try {
+    localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
+  } catch {
+    // 存不了就算了，不影響主要功能
+  }
+}
+
+const mobileQuery = window.matchMedia("(max-width: 768px)");
+
 // ===== State =====
 const state = {
   visited: new Set(),
@@ -75,6 +97,7 @@ const state = {
   canEdit: false,   // 是否有打卡權限（members 名單內）
   authError: "",
   loggingIn: false,
+  panelCollapsed: loadSetting("panelCollapsed", false), // 手機版面板是否收合
 };
 
 // ===== DOM =====
@@ -92,6 +115,8 @@ const userInfoEl = document.querySelector("#user-info");
 const userEmailEl = document.querySelector("#user-email");
 const logoutBtn = document.querySelector("#logout-btn");
 const authErrorEl = document.querySelector("#auth-error");
+const panelEl = document.querySelector("#panel");
+const panelToggleBtn = document.querySelector("#panel-toggle");
 
 // ===== 工具函式 =====
 function escapeHTML(text) {
@@ -347,8 +372,22 @@ filtersEl.addEventListener("click", (e) => {
 listEl.addEventListener("click", (e) => {
   const item = e.target.closest("[data-name]");
   if (!item) return;
+
+  // 手機版點了列表後自動收合，才看得到地圖
+  if (mobileQuery.matches) setPanelCollapsed(true);
   flyToStore(item.dataset.name);
 });
+
+function setPanelCollapsed(collapsed) {
+  state.panelCollapsed = collapsed;
+  saveSetting("panelCollapsed", collapsed);
+  render();
+}
+
+panelToggleBtn.addEventListener("click", () => setPanelCollapsed(!state.panelCollapsed));
+
+// 螢幕寬度跨過 768px 時（例如手機轉橫向）重新 render
+mobileQuery.addEventListener("change", render);
 
 clearBtn.addEventListener("click", clearAll);
 
@@ -444,7 +483,16 @@ function renderList() {
   listEl.replaceChildren(fragment);
 }
 
+function renderPanel() {
+  // 只有手機版才會收合，電腦版永遠展開
+  const collapsed = mobileQuery.matches && state.panelCollapsed;
+  panelEl.classList.toggle("collapsed", collapsed);
+  panelToggleBtn.setAttribute("aria-expanded", String(!collapsed));
+  panelToggleBtn.textContent = collapsed ? "展開 ▼" : "收合 ▲";
+}
+
 function render() {
+  renderPanel();
   renderMarkers();
   renderStats();
   renderSyncStatus();
